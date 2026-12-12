@@ -1,203 +1,160 @@
-# IncidentPulse — Service Health & Incident Tracker
+# IncidentPulse
 
-A full-stack **MERN** (MongoDB, Express.js, React.js, Node.js) application for engineering teams to register microservices, track active incidents, collaborate via chronological investigation timelines, and monitor operational KPIs such as system health percentage and Mean Time to Resolve (MTTR).
+IncidentPulse is a MERN service-health and incident-tracking dashboard for small engineering teams. Register services, record incidents, collaborate through investigation timelines, and see operational metrics in one place.
 
----
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="IncidentPulse dashboard showing operational metrics and active incidents" width="900">
+</p>
 
-## Problem Statement
+## What it does
 
-Small engineering teams often rely on scattered chat threads or spreadsheets to track service outages and incident investigations, making it hard to see which services are degraded, who is investigating what, and how long incidents take to resolve. **IncidentPulse** solves this by providing a unified, lightweight operational dashboard where:
-- Services are registered with environment, owner, health endpoint, and SLA target.
-- Incidents are linked directly to services and automatically update the affected service's health status (`outage` for critical incidents, `degraded` for high/medium incidents, and back to `operational` upon resolution).
-- Engineers log timestamped timeline updates, transition incident states (`investigating` → `identified` → `monitoring` → `resolved`), and record root-cause summaries.
+- **Service registry:** maintain service ownership, environment, SLA target, and optional health endpoint.
+- **Incident workflow:** report incidents, assign severity and owner, add timeline updates, record root cause, and resolve incidents.
+- **Health state:** active critical incidents mark a service as `outage`; active high/medium incidents mark it `degraded`; when none remain, it returns to `operational`.
+- **Endpoint monitoring:** optionally probe configured service endpoints on a schedule. Probe health is tracked separately from incident-derived service health.
+- **Dashboard analytics:** review active/resolved incidents, service status totals, operational percentage, and mean time to resolve.
+- **Search and pagination:** filter services and incidents; list APIs default to 20 items per page and cap page size at 100.
+- **Accessible workflows:** keyboard-operable controls and dialogs, visible focus, accessible labels, and screen-reader status announcements.
 
----
+## Product tour
 
-## Features & Functionality
-
-- **Operational KPIs Dashboard**: Live metrics for System Health %, Active Incidents, Urgent Alerts, and Mean Time to Resolve (MTTR).
-- **Service Registry (CRUD)**: Register, edit, filter (by environment), search (by name/owner), and delete services—with a safety guard preventing deletion of services that have active incidents.
-- **Incident Lifecycle Management**: Report incidents with severity (`critical`, `high`, `medium`, `low`), filter by status/severity, search by title/assignee, and inspect full details in a slide-over drawer.
-- **Investigation Timeline**: Post chronological updates that transition incident status and capture root cause upon resolution.
-- **Automatic Service Health Sync**: Creating, updating, or resolving incidents automatically recalculates the linked service's health status.
-- **Validation & Error Handling**: Mongoose schema validation, centralized Express error middleware (`400`, `404`, `409`, `500`), and inline client-side form validation with toast feedback.
-
----
-
-## Technologies Used
-
-| Layer | Technology |
+| Incident investigation | Service registry |
 | --- | --- |
-| **Database** | MongoDB + Mongoose ODM |
-| **Backend** | Node.js, Express.js, Helmet, CORS, Morgan, dotenv |
-| **Frontend** | React 19, Vite, Lucide React Icons, Custom CSS Design System |
-| **Testing** | Node.js `node:test`, Supertest, `mongodb-memory-server`, Vitest, React Testing Library |
+| ![Incident investigation drawer with timeline updates](docs/screenshots/incident-drawer.png) | ![Service registry showing service health and ownership](docs/screenshots/services.png) |
 
----
+![Report incident form](docs/screenshots/report-incident.png)
 
-## Application Architecture
-
-```text
-frigga/
-├── .vscode/
-│   └── extensions.json          # Recommends frigga.code0
-├── server/
-│   ├── src/
-│   │   ├── config/db.js         # Mongoose connection helper
-│   │   ├── controllers/         # Route handlers (services, incidents, analytics)
-│   │   ├── middleware/          # Centralized error & 404 handlers
-│   │   ├── models/              # Service & Incident Mongoose schemas
-│   │   ├── routes/              # Express REST API routers
-│   │   ├── services/            # healthSync.js (service health state machine)
-│   │   ├── utils/               # AppError & asyncHandler
-│   │   ├── app.js               # Express app factory
-│   │   ├── index.js             # Server entry point
-│   │   └── seed.js              # Sample data seeder
-│   └── tests/
-│       └── api.test.js          # End-to-end API & DB integration tests
-└── client/
-    ├── src/
-    │   ├── api/client.js        # Fetch wrapper with structured error parsing
-    │   ├── components/          # AnalyticsBar, IncidentDrawer, Modals, StatusBadge
-    │   ├── test/                # Vitest + RTL component tests
-    │   ├── App.jsx              # Main dashboard & tab workflows
-    │   └── index.css            # Dark developer UI theme
-    └── vite.config.js           # Vite dev proxy (/api -> localhost:5000) & Vitest config
-```
+## Architecture
 
 ```mermaid
 flowchart LR
-  ReactUI["React Frontend (Vite :5173)"] -->|"/api/* (REST JSON)"| ExpressAPI["Express.js API (:5000)"]
-  ExpressAPI -->|"Mongoose ODM"| MongoDB[("MongoDB")]
-  ExpressAPI -->|"syncServiceHealth()"| MongoDB
+  React["React + Vite dashboard"] -->|REST JSON| API["Express API"]
+  API -->|Mongoose| DB[("MongoDB")]
+  Monitor["Allowlisted endpoint monitor"] -->|scheduled HTTP checks| Endpoints["Registered endpoints"]
+  Monitor -->|persists probe results| DB
+  API -->|incident health synchronization| DB
 ```
 
-### REST API Endpoints
+The browser uses the Vite development proxy for `/api` requests. The server exposes a health endpoint at `/api/health`. Full request and response schemas are in [the OpenAPI document](docs/openapi.yaml).
 
-| Method | Endpoint | Description |
+## Requirements
+
+- Node.js 20 or newer and npm
+- MongoDB, local or hosted
+
+## Local setup
+
+1. Install the dependencies:
+
+   ```sh
+   npm run install:all
+   ```
+
+2. Copy `server/.env.example` to `server/.env`. Set `MONGODB_URI`; the remaining example values work for a local development setup.
+
+3. Optionally add sample services and incidents:
+
+   ```sh
+   npm run seed --prefix server
+   ```
+
+4. Run the server and client in separate terminals:
+
+   ```sh
+   npm run dev:server
+   npm run dev:client
+   ```
+
+   The API is at `http://localhost:5000` and the Vite client at `http://localhost:5173`.
+
+## Configuration
+
+| Variable | Default | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | API health check |
-| `GET` | `/api/analytics` | Operational KPIs & MTTR summary |
-| `GET` | `/api/services` | List services (supports `environment`, `status`, `search`) |
-| `POST` | `/api/services` | Register a new service |
-| `GET` | `/api/services/:id` | Get service by ID |
-| `PATCH` | `/api/services/:id` | Update service fields |
-| `DELETE` | `/api/services/:id` | Delete service (blocked with `409` if active incidents exist) |
-| `GET` | `/api/incidents` | List incidents (supports `status`, `severity`, `serviceId`, `search`) |
-| `POST` | `/api/incidents` | Report incident & sync service health |
-| `GET` | `/api/incidents/:id` | Get incident details & timeline |
-| `PATCH` | `/api/incidents/:id` | Update incident metadata/status |
-| `POST` | `/api/incidents/:id/timeline` | Append timeline update & optionally transition status |
-| `DELETE` | `/api/incidents/:id` | Delete incident & resync service health |
+| `PORT` | `5000` | Express listening port |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/incidentpulse` | MongoDB connection string |
+| `CLIENT_ORIGIN` | `http://localhost:5173` | Allowed browser origin for CORS |
+| `NODE_ENV` | — | Set to `development`, `test`, or `production` as appropriate |
+| `HEALTH_CHECK_ALLOWED_HOSTS` | empty | Comma-separated exact `URL.host` values permitted for outbound endpoint checks; empty disables checks |
+| `HEALTH_CHECK_INTERVAL_MS` | `60000` | Time between health-check passes |
+| `HEALTH_CHECK_TIMEOUT_MS` | `5000` | Timeout for an individual endpoint request |
 
----
+### Endpoint monitor safety and behavior
 
-## Setup & Installation
+Monitoring is **off until an allowlist is configured**. For example, a service at `http://api.internal:8080/health` requires `api.internal:8080` in `HEALTH_CHECK_ALLOWED_HOSTS`. Hosts are matched exactly, including a non-default port. Checks use GET, time out, and do not follow redirects. Unlisted or invalid endpoints are marked `blocked`; successful 2xx responses are `healthy`; other responses or request failures are `unhealthy`.
 
-### Prerequisites
-- **Node.js** v20+ (tested on Node v26.8.1) and **npm**
-- **MongoDB** (local `mongod` instance or a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster URI)
+Endpoint probe fields (`endpointHealth`, `endpointLastCheckedAt`, `endpointLastStatusCode`, `endpointLastError`) do not change the service's incident-derived `status`. The monitor does not create incidents automatically.
 
-### 1. Install Dependencies
-```bash
-npm run install:all
+## API at a glance
+
+Base URL: `http://localhost:5000/api`
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | API process health |
+| `GET` | `/analytics` | Dashboard metrics |
+| `GET`, `POST` | `/services` | List or register services |
+| `GET`, `PATCH`, `DELETE` | `/services/{id}` | Read, update, or delete a service |
+| `GET`, `POST` | `/incidents` | List or report incidents |
+| `GET`, `PATCH`, `DELETE` | `/incidents/{id}` | Read, update, or delete an incident |
+| `POST` | `/incidents/{id}/timeline` | Add a timeline update and optionally transition status |
+
+Service and incident list routes accept `page` (1-based, default `1`) and `limit` (default `20`, maximum `100`) in addition to their filters. Responses include `pagination: { page, limit, total, totalPages }`; `count` is the total matching records, not just the current page. For example:
+
+```sh
+curl "http://localhost:5000/api/incidents?status=investigating&page=2&limit=10"
 ```
 
-### 2. Configure Environment Variables
-Copy `server/.env.example` to `server/.env` and set your MongoDB connection string:
-```bash
-cp server/.env.example server/.env
-```
-Example `server/.env`:
-```env
-PORT=5000
-MONGODB_URI=mongodb://127.0.0.1:27017/incidentpulse
-CLIENT_ORIGIN=http://localhost:5173
-NODE_ENV=development
-```
+See [OpenAPI](docs/openapi.yaml) for parameters, request schemas, and response shapes.
 
-### 3. (Optional) Seed Sample Data
-Populate 4 realistic services and 3 incidents:
-```bash
-npm run seed --prefix server
-```
+## Observability
 
----
+The server writes one-line JSON logs to stdout for completed HTTP requests, request errors, database/server startup, and monitor passes. Request records include a generated `requestId`, method, path (not query string), status code, and duration. Responses include the same ID in `X-Request-Id`. Bodies, credentials, query strings, and raw error messages are not logged.
 
-## Running the Application
+## Tests and production build
 
-Start the backend and frontend in two terminals:
-
-**Terminal 1 — Backend API (`http://localhost:5000`):**
-```bash
-npm run dev:server
-```
-
-**Terminal 2 — React Frontend (`http://localhost:5173`):**
-```bash
-npm run dev:client
-```
-
-### Running Tests & Production Build
-```bash
-# Backend integration tests (uses mongodb-memory-server; no local mongod required)
+```sh
 npm run test:server
-
-# Frontend component tests
 npm run test:client
-
-# Frontend production build
 npm run build:client
 ```
 
----
+Backend integration tests use `mongodb-memory-server`; they do not require a separate MongoDB instance.
 
-## Screenshots
+## Limitations
 
-### Operational Dashboard & Active Incidents
-![IncidentPulse Dashboard](docs/screenshots/dashboard.png)
+- **No authentication or authorization:** do not expose this application or its API to untrusted networks. Authentication was intentionally not added.
+- Dashboard data refreshes on user actions; there are no WebSocket/SSE updates.
+- Endpoint monitoring reports probe state but does not open incidents or calculate SLA uptime.
+- Pagination is offset-based.
 
-### Incident Investigation Timeline Drawer
-![Incident Investigation Drawer](docs/screenshots/incident-drawer.png)
+## Project layout
 
-### Service Registry & Health Status
-![Service Registry](docs/screenshots/services.png)
+```text
+server/src/
+  config/       MongoDB connection
+  controllers/  REST handlers
+  middleware/   request logging and centralized errors
+  models/       Mongoose service and incident schemas
+  services/     incident health sync and endpoint monitor
+  utils/        pagination, errors, structured logger
+client/src/
+  api/          fetch client
+  components/   dashboard UI, forms, dialogs, pagination
+  hooks/        accessible dialog keyboard/focus behavior
+  test/         Vitest and Testing Library
+docs/
+  openapi.yaml            API contract
+  code0-development-log.md  Detailed Code0 session log
+  screenshots/            product walkthrough images
+```
 
-### Report Incident Modal
-![Report Incident Modal](docs/screenshots/report-incident.png)
+## AI Development Experience — Code0 (`frigga.code0`)
 
----
+This project was developed and hardened in VS Code using **Code0 (`frigga.code0`)** (configured with the Copilot provider on work-item branch `code0/c-users-banespire-code0-plans-incidentpulse-operations-acces`). Five concrete activities where Code0 assisted—along with independent verification and outcomes—are summarized below (full log in [docs/code0-development-log.md](docs/code0-development-log.md)):
 
-## Known Limitations & Future Improvements
-
-- **No Authentication / RBAC yet**: Assignee and timeline author names are entered manually rather than pulled from an authenticated user session (JWT/OAuth2 can be added cleanly via Express middleware).
-- **Polling instead of WebSockets**: Dashboard data refreshes on user actions and manual refresh; adding Socket.IO or SSE would enable real-time multi-user updates.
-- **No Automated Endpoint Pinging**: `endpointUrl` is stored for reference; a background worker (e.g., `node-cron`) could periodically probe health endpoints and auto-open incidents.
-
----
-
-## AI Development Experience — Using Code0 (`frigga.code0`)
-
-**Code0 (CodeZero)** by Frigga Cloud Labs is a local-first AI engineering workspace extension for VS Code that indexes repositories into a unified code graph, provides full-stack context across files, runs agent turns locally, and includes a built-in visual Git client.
-
-Below are **4 development activities** where Code0 (`frigga.code0`) is used in the workflow:
-
-1. **Full-Stack Architecture & Schema Alignment (Code Graph Context)**
-   - *How Code0 helped:* Using Code0's local code graph across `server/src/models/` and `client/src/api/`, we kept Mongoose enum values (`SERVICE_STATUSES`, `INCIDENT_SEVERITIES`, `INCIDENT_STATUSES`) aligned between backend schemas, Express validation, and React form/badge components.
-   - *Independent verification:* Verified every enum and field name against `Service.js`, `Incident.js`, and `StatusBadge.jsx`, and tested invalid enum submissions to confirm `400 Validation failed` responses.
-   - *Outcome:* Consistent contract between MongoDB models, REST responses, and UI status badges.
-
-2. **Cross-Entity Health Sync Logic (`syncServiceHealth`)**
-   - *How Code0 helped:* Assisted in designing `server/src/services/healthSync.js` so that creating, updating, or deleting an incident automatically recomputes the linked service's status (`outage`, `degraded`, or `operational`) without duplicating logic across controllers.
-   - *Independent verification:* Tested multi-incident edge cases in `server/tests/api.test.js` (e.g., creating a critical incident sets `outage`, deleting/resolving restores `operational`, and deleting a service with active incidents returns `409 Conflict`).
-   - *Outcome:* Reliable, single-source-of-truth service health state machine.
-
-3. **Centralized Error Handling & API Client Integration**
-   - *How Code0 helped:* Helped structure `errorHandler.js` (`ValidationError`, `CastError`, duplicate key `11000`, `SyntaxError`) alongside the frontend `request()` wrapper in `client/src/api/client.js` so structured backend errors surface cleanly in modals and toasts.
-   - *Independent verification:* Verified `400`, `404`, and `409` responses via Supertest and confirmed UI error banners render readable field messages.
-   - *Outcome:* Predictable error UX across all forms and API endpoints.
-
-4. **Integration Testing & Visual Git Workflow**
-   - *How Code0 helped:* Guided the `node:test` + Supertest + `mongodb-memory-server` test suite setup and used Code0's built-in visual Git client to inspect diffs, stage cohesive commits, and review changes before pushing.
-   - *Independent verification:* Executed `npm run test:server`, `npm run test:client`, and `npm run build:client` locally to confirm all tests and builds pass.
-   - *Outcome:* Clean commit history and verified end-to-end test coverage.
+1. **Whole-Repository Insights & Work-Item Planning:** Used Code0 to audit the MERN codebase and generate a scoped 5-part improvement plan (excluding authentication per project scope). *Verified* against controllers/components and tracked via Code0 work item `6b1d4a92a25f3964b649ed89`.
+2. **Frontend Accessibility Hardening:** Added keyboard/focus hooks (`client/src/hooks/`), accessible names for icon-only buttons, and `aria-live` announcements across modals and drawers. *Verified* with `npm run test:client` and `npm run build:client`.
+3. **Bounded Pagination (`server/` & `client/`):** Implemented `server/src/utils/pagination.js` and `client/src/components/Pagination.jsx` with `page`/`limit` bounds (`max 100`) and filter-reset behavior. *Verified* via integration test in `server/tests/api.test.js`.
+4. **SSRF-Safe Endpoint Health Monitor:** Code0 surfaced the outbound-request risk during planning; implemented `HEALTH_CHECK_ALLOWED_HOSTS` exact-host allowlisting, timeouts, and non-redirect checks in `server/src/services/healthMonitor.js`, keeping probe state separate from incident-derived service status. *Verified* via integration test in `server/tests/api.test.js`.
+5. **Structured JSON Logging & OpenAPI Docs:** Added `server/src/utils/logger.js`, `server/src/middleware/requestLogger.js` (`X-Request-Id`), and `docs/openapi.yaml`, and refined `README.md`. *Verified* by running the full server/client test suites and production build.
