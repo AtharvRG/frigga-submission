@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
+import { useDialogAccessibility } from '../hooks/useDialogAccessibility';
 
 export function IncidentDrawer({ incident, onClose, onAddTimeline, onDelete }) {
+  const dialogRef = useRef(null);
+  useDialogAccessibility(dialogRef, onClose);
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState(incident.status);
   const [author, setAuthor] = useState(incident.assignee || '');
@@ -36,8 +39,8 @@ export function IncidentDrawer({ incident, onClose, onAddTimeline, onDelete }) {
   };
 
   return (
-    <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Incident Details">
-      <div className="drawer">
+    <div className="drawer-backdrop">
+      <div className="drawer" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="incident-dialog-title" tabIndex={-1}>
         <div className="modal-header" style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <StatusBadge value={incident.severity} />
@@ -48,7 +51,7 @@ export function IncidentDrawer({ incident, onClose, onAddTimeline, onDelete }) {
               type="button"
               className="btn btn-danger btn-sm"
               onClick={() => onDelete(incident._id)}
-              title="Delete incident"
+              aria-label="Delete incident"
             >
               <Trash2 size={14} />
             </button>
@@ -59,7 +62,7 @@ export function IncidentDrawer({ incident, onClose, onAddTimeline, onDelete }) {
         </div>
 
         <div>
-          <h2 style={{ fontSize: '1.15rem', marginBottom: 6 }}>{incident.title}</h2>
+          <h2 id="incident-dialog-title" style={{ fontSize: '1.15rem', marginBottom: 6 }}>{incident.title}</h2>
           <p className="muted" style={{ fontSize: '0.86rem' }}>
             Service: <strong>{incident.service?.name || 'Unknown'}</strong> ({incident.service?.environment || 'n/a'}) · Assignee:{' '}
             <strong>{incident.assignee || 'Unassigned'}</strong>
@@ -97,7 +100,7 @@ export function IncidentDrawer({ incident, onClose, onAddTimeline, onDelete }) {
 
         <form className="form-grid" onSubmit={handleSubmit} style={{ borderTop: '1px solid var(--border)', paddingTop: 16 }}>
           <h3 style={{ fontSize: '0.92rem' }}>Post Update</h3>
-          {error && <div className="form-error">{error}</div>}
+          {error && <div className="form-error" role="alert">{error}</div>}
 
           <div className="form-row">
             <div className="field">

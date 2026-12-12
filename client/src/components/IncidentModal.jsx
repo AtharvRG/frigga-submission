@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useDialogAccessibility } from '../hooks/useDialogAccessibility';
 
 export function IncidentModal({ services, onClose, onSave }) {
+  const dialogRef = useRef(null);
+  useDialogAccessibility(dialogRef, onClose);
   const [form, setForm] = useState({
     title: '',
     service: services[0]?._id || '',
@@ -51,17 +54,17 @@ export function IncidentModal({ services, onClose, onSave }) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Report Incident">
-      <div className="modal">
+    <div className="modal-backdrop">
+      <div className="modal" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="incident-modal-title" tabIndex={-1}>
         <div className="modal-header">
-          <h2>Report Incident</h2>
+          <h2 id="incident-modal-title">Report Incident</h2>
           <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close modal">
             <X size={16} />
           </button>
         </div>
 
         <form className="form-grid" onSubmit={handleSubmit}>
-          {error && <div className="form-error">{error}</div>}
+          {error && <div className="form-error" role="alert">{error}</div>}
 
           <div className="field">
             <label htmlFor="incident-title">Incident Title *</label>

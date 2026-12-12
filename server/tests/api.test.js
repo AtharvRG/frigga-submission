@@ -6,15 +6,18 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import { Service } from '../src/models/Service.js';
 import { Incident } from '../src/models/Incident.js';
+import { probeEndpoint, runHealthChecks } from '../src/services/healthMonitor.js';
 
 let mongod;
 let app;
+let logRecords;
 
 before(async () => {
   process.env.NODE_ENV = 'test';
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  app = createApp();
+  logRecords = [];
+  app = createApp({ logger: (record) => logRecords.push(record) });
 });
 
 beforeEach(async () => {
@@ -34,6 +37,12 @@ describe('IncidentPulse API Integration Tests', () => {
     const res = await request(app).get('/api/health').expect(200);
     assert.equal(res.body.success, true);
     assert.equal(res.body.status, 'ok');
+    assert.match(res.headers['x-request-id'], /^[0-9a-f-]{36}$/);
+    const record = logRecords.find((entry) => entry.event === 'http_request_completed');
+    assert.equal(record.requestId, res.headers['x-request-id']);
+    assert.equal(record.path, '/api/health');
+    assert.equal(record.statusCode, 200);
+    assert.equal(Object.hasOwn(record, 'body'), false);
   });
 
   it('creates, lists, updates, and validates services', async () => {
@@ -77,6 +86,77 @@ describe('IncidentPulse API Integration Tests', () => {
 
     const listRes = await request(app).get('/api/services').expect(200);
     assert.equal(listRes.body.count, 1);
+    assert.deepEqual(listRes.body.pagination, { page: 1, limit: 20, total: 1, totalPages: 1 });
+    await request(app).get('/api/services?page=0').expect(400);
+  });
+
+  it('paginates service and incident lists while preserving filters', async () => {
+    const service = await Service.create({ name: 'Page Service', environment: 'production', owner: 'Ops' });
+    await Incident.create([
+      { title: 'First incident', description: 'First incident description', service: service._id, severity: 'high' },
+      { title: 'Second incident', description: 'Second incident description', service: service._id, severity: 'low' }
+    ]);
+
+    const services = await request(app).get('/api/services?page=1&limit=1').expect(200);
+    assert.equal(services.body.data.length, 1);
+    assert.deepEqual(services.body.pagination, { page: 1, limit: 1, total: 1, totalPages: 1 });
+
+    const incidents = await request(app).get('/api/incidents?severity=high&page=1&limit=1').expect(200);
+    assert.equal(incidents.body.data.length, 1);
+    assert.equal(incidents.body.pagination.total, 1);
+    assert.equal(incidents.body.pagination.totalPages, 1);
+  });
+
+  it('probes only explicitly allowlisted hosts and stores endpoint state separately', async () => {
+    const allowed = await Service.create({
+      name: 'Allowed endpoint',
+      environment: 'production',
+      owner: 'Ops',
+      endpointUrl: 'http://health.allowed.test/check'
+    });
+    const blocked = await Service.create({
+      name: 'Blocked endpoint',
+      environment: 'production',
+      owner: 'Ops',
+      endpointUrl: 'http://private.test/health'
+    });
+    const requests = [];
+    const checked = await runHealthChecks({
+      allowedHosts: new Set(['health.allowed.test']),
+      fetchImpl: async (url, options) => {
+        requests.push({ url: url.href, redirect: options.redirect });
+        return { status: 204 };
+      }
+    });
+
+    assert.equal(checked, 2);
+    assert.deepEqual(requests, [{ url: 'http://health.allowed.test/check', redirect: 'manual' }]);
+    const allowedAfter = await Service.findById(allowed._id);
+    const blockedAfter = await Service.findById(blocked._id);
+    assert.equal(allowedAfter.endpointHealth, 'healthy');
+    assert.equal(allowedAfter.status, 'operational');
+    assert.ok(allowedAfter.endpointLastCheckedAt);
+    assert.equal(blockedAfter.endpointHealth, 'blocked');
+
+    const failed = await probeEndpoint('http://health.allowed.test/check', {
+      allowedHosts: new Set(['health.allowed.test']),
+      fetchImpl: async () => ({ status: 503 })
+    });
+    assert.deepEqual(failed, {
+      endpointHealth: 'unhealthy',
+      endpointLastStatusCode: 503,
+      endpointLastError: 'non_success_status'
+    });
+
+    const timedOut = await probeEndpoint('http://health.allowed.test/check', {
+      allowedHosts: new Set(['health.allowed.test']),
+      timeoutMs: 5,
+      fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error(), { name: 'AbortError' })));
+      })
+    });
+    assert.equal(timedOut.endpointHealth, 'unhealthy');
+    assert.equal(timedOut.endpointLastError, 'timeout');
   });
 
   it('manages incident lifecycle, syncs service health, and computes analytics', async () => {

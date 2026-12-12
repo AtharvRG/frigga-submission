@@ -45,6 +45,23 @@ const serviceSchema = new mongoose.Schema(
         message: 'Endpoint URL must start with http:// or https://'
       }
     },
+    endpointHealth: {
+      type: String,
+      enum: ['unknown', 'healthy', 'unhealthy', 'blocked'],
+      default: 'unknown'
+    },
+    endpointLastCheckedAt: {
+      type: Date,
+      default: null
+    },
+    endpointLastStatusCode: {
+      type: Number,
+      default: null
+    },
+    endpointLastError: {
+      type: String,
+      default: ''
+    },
     slaTarget: {
       type: Number,
       min: [90, 'SLA target must be at least 90%'],
