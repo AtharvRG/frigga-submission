@@ -3,9 +3,11 @@ import { Service } from '../models/Service.js';
 import { syncServiceHealth } from '../services/healthSync.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { paginationMetadata, parsePagination } from '../utils/pagination.js';
 
 export const listIncidents = asyncHandler(async (req, res) => {
   const { status, severity, serviceId, search } = req.query;
+  const { page, limit, skip } = parsePagination(req.query);
   const filter = {};
 
   if (status) filter.status = status;
@@ -18,12 +20,22 @@ export const listIncidents = asyncHandler(async (req, res) => {
     ];
   }
 
-  const incidents = await Incident.find(filter)
-    .populate('service', 'name environment status owner')
-    .sort({ createdAt: -1 })
-    .lean();
+  const [incidents, total] = await Promise.all([
+    Incident.find(filter)
+      .populate('service', 'name environment status owner')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Incident.countDocuments(filter)
+  ]);
 
-  res.json({ success: true, count: incidents.length, data: incidents });
+  res.json({
+    success: true,
+    count: total,
+    pagination: paginationMetadata(page, limit, total),
+    data: incidents
+  });
 });
 
 export const getIncidentById = asyncHandler(async (req, res) => {

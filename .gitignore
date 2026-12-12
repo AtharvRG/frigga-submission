@@ -20,6 +20,7 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# IDE
+# IDE & local agent state
 .vscode/*
 !.vscode/extensions.json
+.code0/

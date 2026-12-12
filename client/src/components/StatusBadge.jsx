@@ -11,7 +11,11 @@ export function StatusBadge({ value }) {
     'investigating',
     'identified',
     'monitoring',
-    'resolved'
+    'resolved',
+    'healthy',
+    'unhealthy',
+    'blocked',
+    'unknown'
   ];
   const variant = known.includes(normalized) ? normalized : 'neutral';
 

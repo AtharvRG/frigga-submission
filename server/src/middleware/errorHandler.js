@@ -1,4 +1,5 @@
 import { AppError } from '../utils/AppError.js';
+import { logEvent } from '../utils/logger.js';
 
 /**
  * Fallback middleware for unmatched routes.
@@ -34,9 +35,16 @@ export function errorHandler(err, _req, res, _next) {
     message = `Duplicate value for ${duplicateField}`;
   }
 
-  if (statusCode >= 500 && process.env.NODE_ENV !== 'test') {
-    console.error('[Error]', err);
-  }
+  const logger = res.app.locals.logger || logEvent;
+  logger({
+    event: 'request_failed',
+    level: statusCode >= 500 ? 'error' : 'warn',
+    requestId: _req.requestId,
+    method: _req.method,
+    path: _req.path,
+    statusCode,
+    errorName: err.name || 'Error'
+  });
 
   res.status(statusCode).json({
     success: false,

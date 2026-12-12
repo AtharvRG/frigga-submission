@@ -2,9 +2,11 @@ import { Service } from '../models/Service.js';
 import { Incident } from '../models/Incident.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { paginationMetadata, parsePagination } from '../utils/pagination.js';
 
 export const listServices = asyncHandler(async (req, res) => {
   const { environment, status, search } = req.query;
+  const { page, limit, skip } = parsePagination(req.query);
   const filter = {};
 
   if (environment) filter.environment = environment;
@@ -16,8 +18,16 @@ export const listServices = asyncHandler(async (req, res) => {
     ];
   }
 
-  const services = await Service.find(filter).sort({ createdAt: -1 }).lean();
-  res.json({ success: true, count: services.length, data: services });
+  const [services, total] = await Promise.all([
+    Service.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Service.countDocuments(filter)
+  ]);
+  res.json({
+    success: true,
+    count: total,
+    pagination: paginationMetadata(page, limit, total),
+    data: services
+  });
 });
 
 export const getServiceById = asyncHandler(async (req, res) => {
@@ -48,6 +58,12 @@ export const updateService = asyncHandler(async (req, res) => {
   for (const field of allowedFields) {
     if (req.body[field] !== undefined) {
       updates[field] = req.body[field];
+    }
+    if (updates.endpointUrl !== undefined) {
+      updates.endpointHealth = 'unknown';
+      updates.endpointLastCheckedAt = null;
+      updates.endpointLastStatusCode = null;
+      updates.endpointLastError = '';
     }
   }
 

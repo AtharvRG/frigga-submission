@@ -80,4 +80,16 @@ describe('IncidentPulse App', () => {
       expect(screen.getByText('Platform Security')).toBeInTheDocument();
     });
   });
+
+  it('opens the incident dialog from a keyboard-accessible incident control and closes on Escape', async () => {
+    render(<App />);
+    const openButton = await screen.findByRole('button', { name: 'View incident: Elevated 502 errors' });
+    fireEvent.click(openButton);
+
+    expect(screen.getByRole('dialog', { name: 'Elevated 502 errors' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Elevated 502 errors' }), { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Elevated 502 errors' })).not.toBeInTheDocument();
+    });
+  });
 });

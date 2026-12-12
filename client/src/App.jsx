@@ -14,12 +14,17 @@ import { IncidentDrawer } from './components/IncidentDrawer';
 import { IncidentModal } from './components/IncidentModal';
 import { ServiceModal } from './components/ServiceModal';
 import { StatusBadge } from './components/StatusBadge';
+import { Pagination } from './components/Pagination';
 
 export default function App() {
   const [tab, setTab] = useState('incidents');
   const [services, setServices] = useState([]);
   const [incidents, setIncidents] = useState([]);
   const [analytics, setAnalytics] = useState(null);
+  const [servicePagination, setServicePagination] = useState(null);
+  const [incidentPagination, setIncidentPagination] = useState(null);
+  const [servicePage, setServicePage] = useState(1);
+  const [incidentPage, setIncidentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -46,23 +51,26 @@ export default function App() {
     setError('');
     try {
       const [svcRes, incRes, anaRes] = await Promise.all([
-        servicesApi.list({ search: serviceSearch, environment: serviceEnv }),
+        servicesApi.list({ search: serviceSearch, environment: serviceEnv, page: servicePage }),
         incidentsApi.list({
           search: incidentSearch,
           status: incidentStatus,
-          severity: incidentSeverity
+          severity: incidentSeverity,
+          page: incidentPage
         }),
         analyticsApi.get()
       ]);
       setServices(svcRes.data || []);
       setIncidents(incRes.data || []);
+      setServicePagination(svcRes.pagination || null);
+      setIncidentPagination(incRes.pagination || null);
       setAnalytics(anaRes.data || null);
     } catch (err) {
       setError(err.message || 'Failed to load dashboard data.');
     } finally {
       setLoading(false);
     }
-  }, [incidentSearch, incidentStatus, incidentSeverity, serviceSearch, serviceEnv]);
+  }, [incidentSearch, incidentStatus, incidentSeverity, serviceSearch, serviceEnv, incidentPage, servicePage]);
 
   useEffect(() => {
     loadAll();
@@ -130,7 +138,7 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
-            <button type="button" className="btn" onClick={loadAll} disabled={loading}>
+            <button type="button" className="btn" onClick={loadAll} disabled={loading} aria-label="Refresh dashboard">
               <RefreshCw size={15} />
               Refresh
             </button>
@@ -160,15 +168,17 @@ export default function App() {
         <AnalyticsBar analytics={analytics} />
 
         {error && (
-          <div className="form-error" style={{ marginBottom: 16 }}>
+          <div className="form-error" role="alert" style={{ marginBottom: 16 }}>
             <strong>API Error:</strong> {error}
           </div>
         )}
 
-        <div className="tabs" role="tablist">
+        <div className="tabs" role="tablist" aria-label="Dashboard views">
           <button
             type="button"
             role="tab"
+            id="incidents-tab"
+            aria-controls="incidents-panel"
             aria-selected={tab === 'incidents'}
             className={`tab-btn ${tab === 'incidents' ? 'active' : ''}`}
             onClick={() => setTab('incidents')}
@@ -179,6 +189,8 @@ export default function App() {
           <button
             type="button"
             role="tab"
+            id="services-tab"
+            aria-controls="services-panel"
             aria-selected={tab === 'services'}
             className={`tab-btn ${tab === 'services' ? 'active' : ''}`}
             onClick={() => setTab('services')}
@@ -190,17 +202,19 @@ export default function App() {
 
         {tab === 'incidents' ? (
           <>
+            <section id="incidents-panel" role="tabpanel" aria-labelledby="incidents-tab" className="dashboard-panel" aria-busy={loading}>
             <div className="toolbar">
               <input
                 className="input search-box"
+                aria-label="Search incidents by title or assignee"
                 placeholder="Search incidents by title or assignee..."
                 value={incidentSearch}
-                onChange={(e) => setIncidentSearch(e.target.value)}
+                onChange={(e) => { setIncidentSearch(e.target.value); setIncidentPage(1); }}
               />
               <select
                 className="select"
                 value={incidentStatus}
-                onChange={(e) => setIncidentStatus(e.target.value)}
+                onChange={(e) => { setIncidentStatus(e.target.value); setIncidentPage(1); }}
                 aria-label="Filter by status"
               >
                 <option value="">All Statuses</option>
@@ -212,7 +226,7 @@ export default function App() {
               <select
                 className="select"
                 value={incidentSeverity}
-                onChange={(e) => setIncidentSeverity(e.target.value)}
+                onChange={(e) => { setIncidentSeverity(e.target.value); setIncidentPage(1); }}
                 aria-label="Filter by severity"
               >
                 <option value="">All Severities</option>
@@ -250,13 +264,11 @@ export default function App() {
                     </thead>
                     <tbody>
                       {incidents.map((inc) => (
-                        <tr
-                          key={inc._id}
-                          style={{ cursor: 'pointer' }}
-                          onClick={() => setSelectedIncident(inc)}
-                        >
+                        <tr key={inc._id}>
                           <td>
-                            <div style={{ fontWeight: 600 }}>{inc.title}</div>
+                            <button type="button" className="incident-link" onClick={() => setSelectedIncident(inc)} aria-label={`View incident: ${inc.title}`}>
+                              {inc.title}
+                            </button>
                             <div className="muted" style={{ fontSize: '0.78rem' }}>
                               {(inc.timeline || []).length} timeline updates
                             </div>
@@ -280,20 +292,24 @@ export default function App() {
                 </div>
               )}
             </div>
+            <Pagination label="incident" pagination={incidentPagination} onPageChange={setIncidentPage} />
+            </section>
           </>
         ) : (
           <>
+            <section id="services-panel" role="tabpanel" aria-labelledby="services-tab" className="dashboard-panel" aria-busy={loading}>
             <div className="toolbar">
               <input
                 className="input search-box"
+                aria-label="Search services by name or owner"
                 placeholder="Search services by name or owner..."
                 value={serviceSearch}
-                onChange={(e) => setServiceSearch(e.target.value)}
+                onChange={(e) => { setServiceSearch(e.target.value); setServicePage(1); }}
               />
               <select
                 className="select"
                 value={serviceEnv}
-                onChange={(e) => setServiceEnv(e.target.value)}
+                onChange={(e) => { setServiceEnv(e.target.value); setServicePage(1); }}
                 aria-label="Filter by environment"
               >
                 <option value="">All Environments</option>
@@ -319,6 +335,7 @@ export default function App() {
                         <th>Service</th>
                         <th>Environment</th>
                         <th>Health</th>
+                        <th>Endpoint Check</th>
                         <th>Owner</th>
                         <th>SLA Target</th>
                         <th style={{ textAlign: 'right' }}>Actions</th>
@@ -336,6 +353,14 @@ export default function App() {
                           <td style={{ textTransform: 'capitalize' }}>{svc.environment}</td>
                           <td>
                             <StatusBadge value={svc.status} />
+                          </td>
+                          <td>
+                            <StatusBadge value={svc.endpointHealth || 'unknown'} />
+                            {svc.endpointLastCheckedAt && (
+                              <div className="muted" title={svc.endpointLastCheckedAt}>
+                                Checked {new Date(svc.endpointLastCheckedAt).toLocaleString()}
+                              </div>
+                            )}
                           </td>
                           <td>{svc.owner}</td>
                           <td className="mono">{svc.slaTarget}%</td>
@@ -366,6 +391,8 @@ export default function App() {
                 </div>
               )}
             </div>
+            <Pagination label="service" pagination={servicePagination} onPageChange={setServicePage} />
+            </section>
           </>
         )}
       </main>
@@ -396,7 +423,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className={`toast ${toast.isError ? 'toast-error' : ''}`} role="status">
+        <div className={`toast ${toast.isError ? 'toast-error' : ''}`} role={toast.isError ? 'alert' : 'status'} aria-live={toast.isError ? 'assertive' : 'polite'}>
           {toast.message}
         </div>
       )}
