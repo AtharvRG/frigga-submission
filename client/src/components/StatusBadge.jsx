@@ -15,5 +15,10 @@ export function StatusBadge({ value }) {
   ];
   const variant = known.includes(normalized) ? normalized : 'neutral';
 
-  return <span className={`badge badge-${variant}`}>{value}</span>;
+  return (
+    <span className={`badge badge-${variant}`}>
+      <span className="badge-dot" aria-hidden="true" />
+      {value}
+    </span>
+  );
 }

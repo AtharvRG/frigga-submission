@@ -157,6 +157,15 @@ npm run build:client
 ### Operational Dashboard & Active Incidents
 ![IncidentPulse Dashboard](docs/screenshots/dashboard.png)
 
+### Incident Investigation Timeline Drawer
+![Incident Investigation Drawer](docs/screenshots/incident-drawer.png)
+
+### Service Registry & Health Status
+![Service Registry](docs/screenshots/services.png)
+
+### Report Incident Modal
+![Report Incident Modal](docs/screenshots/report-incident.png)
+
 ---
 
 ## Known Limitations & Future Improvements
